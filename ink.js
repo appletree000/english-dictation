@@ -74,11 +74,15 @@ const Ink = (() => {
     later(cur.c);
   }
 
+  // 펜을 한 번이라도 쓴 기기에서는 손가락과 손바닥을 받지 않는다.
+  function takes(e) {
+    if (e.pointerType === 'pen' && !penOnly) { penOnly = true; try { localStorage.setItem('ed-pen', '1'); } catch (err) { /* 없어도 된다 */ } tools(); }
+    return !(penOnly && e.pointerType === 'touch');
+  }
   function start(e) {
     const c = e.target.closest?.('canvas.ink:not(.still)');
     if (!c || cur || locked || e.button > 0) return;
-    if (e.pointerType === 'pen' && !penOnly) { penOnly = true; try { localStorage.setItem('ed-pen', '1'); } catch (err) { /* 없어도 된다 */ } tools(); }
-    if (penOnly && e.pointerType === 'touch') return;
+    if (!takes(e)) return;
     const key = c.dataset.ink, t = find(key), mark = c.dataset.kind === 'mark';
     if (!t) return;
     e.preventDefault();
@@ -139,7 +143,7 @@ const Ink = (() => {
   document.addEventListener('touchstart', e => { if (e.target.closest?.('canvas.ink:not(.still)') && (cur || !penOnly || e.changedTouches[0]?.touchType === 'stylus')) e.preventDefault(); }, { passive: false });
   document.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) press(b.dataset.tool); });
 
-  return { html, bar, mount, image, svg, shape,
+  return { html, bar, mount, takes, image, svg, shape,
     finish: () => { finish(); Object.keys(waits).forEach(settle); }, forget: () => { undo.length = 0; tool = 'pen'; },
     lock: v => { finish(); locked = v; }, setup: (f, c, m) => { find = f; changed = c; marked = m; } };
 })();

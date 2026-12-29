@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-3';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const VERSION = 'english-dictation-4';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
 const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
@@ -29,7 +29,7 @@ const S = { key: '', pin: '', names: ['첫째'], plans: [], kid: 0, start: {}, b
 const pics = {};   // 앱 파일에 함께 담긴 책 쪽 그림. 넣은 문제지의 그림은 pic/번호로 따로 저장하고 볼 때만 꺼낸다
 const bundled = new Set();   // 앱 파일에 함께 담긴 문제지. 기기에 다시 저장하지 않는다.
 // 기록은 works['아이/쪽']. st: study 연습장에 쓰는 중, test 시험 보는 중, mark 스스로 채점하는 중, end 끝남
-// ink: 문장마다 글씨, mark: 문장마다 아이의 O/X, res: 문장마다 2차 채점 결과 { r, read, claim }
+// tri: 연습장에 쓸 때 책 쪽 그림에 표시한 세모, ink: 문장마다 글씨, mark: 문장마다 아이의 O/X, res: 문장마다 2차 채점 결과 { r, read, claim }
 const works = {};
 const view = { page: 'home', unit: null, busy: false, error: '', parent: false, look: null, answers: false };
 
@@ -43,7 +43,7 @@ const newWork = () => ({ st: 'study', ink: {}, mark: {}, res: {} });
 const inkOf = (w, n) => w.ink[n] ||= { s: [] };
 const markOf = (w, n) => w.mark[n] ||= { s: [], v: null };
 const kindOf = text => 'l' + Math.ceil(text.length / PER_LINE);
-const begun = w => w.st !== 'study' || Object.values(w.ink).some(t => t.s.length);
+const begun = w => w.st !== 'study' || w.tri?.length || Object.values(w.ink).some(t => t.s.length);
 
 /* ---------- 오늘 할 것과 쓸 횟수 ---------- */
 const dayKey = at => { const d = new Date(at); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
@@ -78,6 +78,7 @@ let timer;
 Ink.setup(key => view.unit === null ? null : key[0] === 'm' ? markOf(work(), key.slice(1)) : inkOf(work(), key),
   () => { const id = wid(); clearTimeout(timer); timer = setTimeout(saveWork, 300, id); },
   (key, v) => { if (!v) say(`${key.slice(1)}번에 O나 X를 번호 위에 크게 다시 그려 주세요.`); Ink.mount(); progress(); });
+Marker.setup(() => view.unit === null ? null : work().tri ||= [], () => { clearTimeout(timer); timer = setTimeout(saveWork, 300, wid()); });
 
 /* ---------- 처음 화면 ---------- */
 const count = n => `<p class="count">오늘 연습장에 쓸 횟수 <b>${n}번</b></p>`;
@@ -130,20 +131,20 @@ const BUTTON = { test: '시험 끝', mark: '채점 확인하기' };
 function paper() {
   const sh = sheet(), w = work(), st = w.st;
   return `<div class="paper st-${st}${view.busy ? ' busy' : ''}">
-    <div class="bar"><div class="top"><b class="me">${esc(S.names[S.kid])}</b><button class="back" data-act="home">처음으로</button><div class="right">${st === 'test' ? Ink.bar() : ''}${BUTTON[st] ? `<button class="main" data-act="${st}" ${view.busy ? 'disabled' : ''}>${view.busy ? '확인하고 있어요…' : BUTTON[st]}</button>` : ''}</div></div>${Player.bar()}</div>
+    <div class="bar"><div class="top"><b class="me">${esc(S.names[S.kid])}</b><button class="back" data-act="home">처음으로</button><div class="right">${st === 'test' ? Ink.bar() : st === 'study' && sh.pic ? Marker.bar() : ''}${BUTTON[st] ? `<button class="main" data-act="${st}" ${view.busy ? 'disabled' : ''}>${view.busy ? '확인하고 있어요…' : BUTTON[st]}</button>` : ''}</div></div>${Player.bar()}</div>
     ${view.error ? `<p class="msg" role="alert"><strong>${esc(view.error)}</strong></p>` : GUIDE[st] ? `<p class="msg">${GUIDE[st]} <b id="left"></b></p>` : st === 'end' ? result(sh, w) : ''}
     ${st === 'study' ? study(sh) : `<div class="sheet"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${st === 'test' ? '' : '<div class="heads"><b>내가 쓴 글</b><b>지문</b></div>'}${rows(sh, w)}</div>`}</div>`;
 }
 const study = (sh, n = times()) => `<section class="study"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${count(n)}
-  <p class="how">위의 "듣기"를 눌러 들어요. ${n ? `아래 글 전체를 보고 연습장에 <b>${n}번</b> 써요.` : '오늘은 연습장에 쓰지 않아도 돼요.'} 시험을 시작하면 글이 사라져요.</p>
-  ${sh.pic ? `<img class="page" data-pic="${sh.id}" width="${sh.pic[0]}" height="${sh.pic[1]}" alt="책의 지문: ${esc(sh.title)}">` : ''}<details class="book" ${sh.pic ? '' : 'open'}><summary>글자로 보기</summary>${text(sh)}</details><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
+  <p class="how">위의 "듣기"를 눌러 들어요. ${n ? `아래 글 전체를 보고 연습장에 <b>${n}번</b> 써요.` : '오늘은 연습장에 쓰지 않아도 돼요.'} 시험을 시작하면 글이 사라져요.${sh.pic ? '<br>외울 단어는 "세모"를 누르고 단어를 톡 누르거나 그어서 표시해요.' : ''}</p>
+  ${sh.pic ? `<div class="page"><img data-pic="${sh.id}" width="${sh.pic[0]}" height="${sh.pic[1]}" alt="책의 지문: ${esc(sh.title)}"><svg class="marks" viewBox="0 0 1000 ${sh.pic[1] * 1000 / sh.pic[0]}" aria-hidden="true"></svg></div>` : ''}<details class="book" ${sh.pic ? '' : 'open'}><summary>글자로 보기</summary>${text(sh)}</details><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
 // 책의 짜임(소제목, 말하는 사람)대로 문장을 늘어놓는다. line: 문장 하나를 그리는 함수
 const layout = (sh, line) => sh.rows.map(r => r.h ? `<h3 class="${r.gap ? 'gap' : ''}" lang="en">${esc(r.h)}</h3>` : `<div class="talk${r.gap ? ' gap' : ''}">${r.who ? `<b class="who" lang="en">${esc(r.who)}</b>` : ''}${r.s.map(line).join('')}</div>`).join('');
 // 책 쪽 그림을 꺼내 보여 준다. 그림을 꺼내지 못하면 글자로 보여 준다.
 async function showPic() {
-  const el = $('.page'); if (!el) return;
+  const el = $('.page img'); if (!el) return;
   const id = +el.dataset.pic, src = pics[id] || await Store.get('pic/' + id).catch(() => null);
-  const plain = () => { if (el.isConnected) { el.remove(); $('.book').open = true; } };
+  const plain = () => { if (el.isConnected) { $('.page').remove(); $('.tools').remove(); $('.book').open = true; } };
   if (!src) return plain();
   el.onerror = plain; el.src = src;
 }
@@ -171,7 +172,7 @@ function render() {
   const at = scrollY, on = view.page === 'paper' ? sheet() : null;
   Player.load(on?.src || '', on ? nameOf(on) : '');
   $('#app').innerHTML = on ? paper() : home();
-  Ink.mount(); Player.show(); if (on) { progress(); showPic(); } scrollTo(0, at);
+  Ink.mount(); Player.show(); if (on) { progress(); Marker.show(); showPic(); } scrollTo(0, at);
 }
 
 /* ---------- 진행 ---------- */
@@ -256,7 +257,7 @@ async function saveBackup() {
 function validBackup(b) {
   const map = v => !!v && typeof v === 'object' && !Array.isArray(v), num = Number.isFinite, ink = t => map(t) && Array.isArray(t.s) && t.s.every(p => Array.isArray(p) && p.length > 1 && p.length % 2 === 0 && p.every(num));
   return b?.kind === 'english-dictation-backup' && b.version === 1 && num(b.at) && map(b.start) && Object.values(b.start).every(Number.isInteger) && map(b.base) && Object.values(b.base).every(x => map(x) && Number.isInteger(x.n) && num(x.at)) && map(b.use) && Object.values(b.use).every(u => map(u) && num(u.usd) && num(u.n)) && map(b.works)
-    && Object.entries(b.works).every(([id, w]) => /^\d+\/\d+$/.test(id) && map(w) && ['study', 'test', 'mark', 'end'].includes(w.st) && map(w.ink) && Object.values(w.ink).every(ink) && map(w.mark) && Object.values(w.mark).every(m => ink(m) && [null, 'O', 'X'].includes(m.v))
+    && Object.entries(b.works).every(([id, w]) => /^\d+\/\d+$/.test(id) && map(w) && ['study', 'test', 'mark', 'end'].includes(w.st) && (w.tri === undefined || Array.isArray(w.tri) && w.tri.every(t => Array.isArray(t) && t.length === 4 && t.every(num))) && map(w.ink) && Object.values(w.ink).every(ink) && map(w.mark) && Object.values(w.mark).every(m => ink(m) && [null, 'O', 'X'].includes(m.v))
       && map(w.res) && Object.values(w.res).every(r => map(r) && ['O', 'X', '?'].includes(r.r) && typeof r.read === 'string') && (w.st !== 'end' || num(w.graded) && num(w.times) && (!S.sheets[id.split('/')[1]] || lines(S.sheets[id.split('/')[1]]).every((_, i) => w.res[i + 1]))));
 }
 async function restoreBackup(file) {
@@ -280,7 +281,7 @@ document.addEventListener('click', async e => {
   if (!b || view.busy) return;
   const d = b.dataset;
   if (d.act) return ACTS[d.act]();
-  if (d.open) { Object.assign(view, { page: 'paper', unit: +d.open, parent: false, answers: false, error: '' }); Ink.forget(); render(); return scrollTo(0, 0); }
+  if (d.open) { Object.assign(view, { page: 'paper', unit: +d.open, parent: false, answers: false, error: '' }); Ink.forget(); Marker.off(); render(); return scrollTo(0, 0); }
   if (d.kid) { S.kid = +d.kid; view.parent = false; view.look = null; await saveSet(); return render(); }
   if (d.claim) { work().res[d.claim].claim = true; await saveWork(); return render(); }
   if (d.flip) { const [id, n, r] = d.flip.split('|'); Object.assign(work(id).res[n], { r, claim: false }); await saveWork(wid(id)); return render(); }
