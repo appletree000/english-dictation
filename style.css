@@ -43,6 +43,7 @@ mark{background:#fff0b8;padding:2px 8px;border-radius:6px}.ver{margin-top:24px;c
 .note{background:var(--sun);border-radius:14px;padding:20px 24px;margin:14px 0}.note h2{font-size:clamp(23px,3.4vw,32px);line-height:1.35}.note p{font-size:19px}.note .again{font-size:23px}.note .main{background:var(--ink);color:#fff;margin-top:14px}
 .study{background:#fff;border-radius:14px;padding:20px clamp(16px,4vw,36px) 28px;margin-top:14px}.study h1{font-size:clamp(23px,3.4vw,30px);line-height:1.35;margin-bottom:10px}.study .count{padding:4px 22px}.study h1 span{color:var(--blue)}
 .how{margin:10px 0;font-size:19px}.book{margin-bottom:24px;border-bottom:1px solid var(--line)}.book h3{font-size:21px;color:var(--green);padding:14px 0 4px}.book .who{padding:10px 0 0 46px}
+.page{--out:clamp(16px,4vw,36px);display:block;width:calc(100% + 2*var(--out));max-width:none;height:auto;margin:0 calc(-1*var(--out)) 20px;background:var(--page)}
 .copy{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:baseline;padding:7px 0}.copy span:first-child{text-align:right;color:var(--soft);font-weight:700}.copy [lang],.answer{font-family:Verdana,"Noto Sans",sans-serif;font-size:24px;line-height:1.5;word-break:normal}
 .study .main{width:100%;padding:14px}
 .sheet{background:#fff;border:2px solid var(--ink);padding-bottom:20px}.sheet h1{font-size:25px;line-height:1.35;padding:14px 20px}

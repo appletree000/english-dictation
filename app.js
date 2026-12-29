@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-2';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const VERSION = 'english-dictation-3';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
 const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
@@ -26,6 +26,7 @@ const Store = (() => {
 // plans: 아이마다 { start: 처음 할 쪽, times: 처음 쓸 횟수 }. start: 부모님 메뉴에서 바꾼 처음 할 쪽
 // base: 부모님이 고친 횟수 { n, at }. 그 뒤에 본 시험부터 다시 더하고 뺀다. early: 다음 것을 미리 열어 준 날짜. use: 달마다 채점 요금(달러)과 횟수
 const S = { key: '', pin: '', names: ['첫째'], plans: [], kid: 0, start: {}, base: {}, early: {}, use: {}, backup: 0, sound: { rate: 1, vol: 1 }, sheets: {} };
+const pics = {};   // 앱 파일에 함께 담긴 책 쪽 그림. 넣은 문제지의 그림은 pic/번호로 따로 저장하고 볼 때만 꺼낸다
 const bundled = new Set();   // 앱 파일에 함께 담긴 문제지. 기기에 다시 저장하지 않는다.
 // 기록은 works['아이/쪽']. st: study 연습장에 쓰는 중, test 시험 보는 중, mark 스스로 채점하는 중, end 끝남
 // ink: 문장마다 글씨, mark: 문장마다 아이의 O/X, res: 문장마다 2차 채점 결과 { r, read, claim }
@@ -135,10 +136,18 @@ function paper() {
 }
 const study = (sh, n = times()) => `<section class="study"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${count(n)}
   <p class="how">위의 "듣기"를 눌러 들어요. ${n ? `아래 글 전체를 보고 연습장에 <b>${n}번</b> 써요.` : '오늘은 연습장에 쓰지 않아도 돼요.'} 시험을 시작하면 글이 사라져요.</p>
-  <div class="book">${text(sh)}</div><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
+  ${sh.pic ? `<img class="page" data-pic="${sh.id}" width="${sh.pic[0]}" height="${sh.pic[1]}" alt="책의 지문: ${esc(sh.title)}">` : ''}<details class="book" ${sh.pic ? '' : 'open'}><summary>글자로 보기</summary>${text(sh)}</details><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
 // 책의 짜임(소제목, 말하는 사람)대로 문장을 늘어놓는다. line: 문장 하나를 그리는 함수
 const layout = (sh, line) => sh.rows.map(r => r.h ? `<h3 class="${r.gap ? 'gap' : ''}" lang="en">${esc(r.h)}</h3>` : `<div class="talk${r.gap ? ' gap' : ''}">${r.who ? `<b class="who" lang="en">${esc(r.who)}</b>` : ''}${r.s.map(line).join('')}</div>`).join('');
-// 연습장에 옮겨 쓸 책의 글. 번호는 시험 화면의 문장 번호와 같다.
+// 책 쪽 그림을 꺼내 보여 준다. 그림을 꺼내지 못하면 글자로 보여 준다.
+async function showPic() {
+  const el = $('.page'); if (!el) return;
+  const id = +el.dataset.pic, src = pics[id] || await Store.get('pic/' + id).catch(() => null);
+  const plain = () => { if (el.isConnected) { el.remove(); $('.book').open = true; } };
+  if (!src) return plain();
+  el.onerror = plain; el.src = src;
+}
+// 그림이 흐리거나 없을 때 보고 연습장에 옮겨 쓸 책의 글. 번호는 시험 화면의 문장 번호와 같다.
 const text = (sh, n = 0) => layout(sh, s => `<p class="copy"><span>${++n}</span><span lang="en">${esc(s)}</span></p>`);
 function rows(sh, w) {
   let n = 0;
@@ -162,7 +171,7 @@ function render() {
   const at = scrollY, on = view.page === 'paper' ? sheet() : null;
   Player.load(on?.src || '', on ? nameOf(on) : '');
   $('#app').innerHTML = on ? paper() : home();
-  Ink.mount(); Player.show(); if (on) progress(); scrollTo(0, at);
+  Ink.mount(); Player.show(); if (on) { progress(); showPic(); } scrollTo(0, at);
 }
 
 /* ---------- 진행 ---------- */
@@ -291,24 +300,26 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'look') { view.look = +e.target.value; view.answers = false; render(); } });
 $('#restore').addEventListener('change', async e => { const f = e.target.files[0]; if (f) await restoreBackup(f); e.target.value = ''; });
-const validSheet = sh => sh?.kind === 'english-dictation-sheet' && Number.isInteger(sh.id) && typeof sh.title === 'string' && /^https:\/\//.test(sh.src) && Array.isArray(sh.rows) && sh.rows.every(r => typeof r.h === 'string' || Array.isArray(r.s) && r.s.length > 0 && r.s.every(t => typeof t === 'string' && t)) && lines(sh).length > 0;
-function take(set) { for (const sh of set.sheets) S.sheets[sh.id] = sh; if (Array.isArray(set.names) && set.names.length) { S.names = set.names.map(String); S.kid = Math.min(S.kid, S.names.length - 1); S.plans = Array.isArray(set.plans) ? set.plans : []; } }
+const validSheet = sh => sh?.kind === 'english-dictation-sheet' && Number.isInteger(sh.id) && typeof sh.title === 'string' && /^https:\/\//.test(sh.src) && Array.isArray(sh.rows) && sh.rows.every(r => typeof r.h === 'string' || Array.isArray(r.s) && r.s.length > 0 && r.s.every(t => typeof t === 'string' && t)) && lines(sh).length > 0
+  && (sh.img === undefined || /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(sh.img) && Array.isArray(sh.pic) && sh.pic.length === 2 && sh.pic.every(n => Number.isInteger(n) && n > 0));
+function take(set) { for (const { img, ...sh } of set.sheets) S.sheets[sh.id] = sh; if (Array.isArray(set.names) && set.names.length) { S.names = set.names.map(String); S.kid = Math.min(S.kid, S.names.length - 1); S.plans = Array.isArray(set.plans) ? set.plans : []; } }
 $('#file').addEventListener('change', async e => {
   const f = e.target.files[0];
   try {
     const data = JSON.parse(await f.text());
     if (data.kind !== 'english-dictation-set' || !Array.isArray(data.sheets) || !data.sheets.length || !data.sheets.every(validSheet)) throw new Error('kind');
+    const put = data.sheets.filter(sh => sh.img).map(sh => ['pic/' + sh.id, sh.img]); if (put.length) await Store.swap([], put);   // 그림을 모두 저장한 다음에 문제지를 바꾼다
     take(data); data.sheets.forEach(sh => bundled.delete(sh.id));
     await loadWorks(); await saveSheets(); await saveSet(); render(); say(`${data.sheets.length}쪽을 넣었습니다.`);
     navigator.storage?.persist?.().catch(() => {});
-  } catch (err) { console.error(err); say('영듣쓰 문제지 파일이 아닙니다.'); }
+  } catch (err) { console.error(err); say(err?.message === 'kind' || err instanceof SyntaxError ? '영듣쓰 문제지 파일이 아닙니다.' : '문제지를 저장하지 못했습니다. 패드의 저장 공간을 확인해 주세요.'); }
   e.target.value = '';
 });
 
 (async () => {
   try {
     Object.assign(S, await Store.get('set')); S.sheets = await Store.get('sheets') || {};
-    if (window.DICTATION) { take(window.DICTATION); window.DICTATION.sheets.forEach(sh => bundled.add(sh.id)); }
+    if (window.DICTATION) { take(window.DICTATION); window.DICTATION.sheets.forEach(sh => { bundled.add(sh.id); if (sh.img) pics[sh.id] = sh.img; }); }
     Player.setup(S.sound, saveSet);
     await loadWorks(); render();
     if (location.protocol !== 'file:' && isSecureContext) navigator.serviceWorker?.register('sw.js').catch(() => {});
