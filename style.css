@@ -41,8 +41,10 @@ mark{background:#fff0b8;padding:2px 8px;border-radius:6px}.ver{margin-top:24px;c
 #audioerr{flex-basis:100%;text-align:center;color:var(--sun);font-weight:700}#audioerr:empty{display:none}
 .msg{padding:12px 2px}.msg strong,.msg b{color:var(--red)}
 .note{background:var(--sun);border-radius:14px;padding:20px 24px;margin:14px 0}.note h2{font-size:clamp(23px,3.4vw,32px);line-height:1.35}.note p{font-size:19px}.note .again{font-size:23px}.note .main{background:var(--ink);color:#fff;margin-top:14px}
-.study{background:#fff;border-radius:14px;padding:clamp(20px,5vw,44px);margin-top:20px}.study h1{font-size:clamp(25px,4vw,36px);line-height:1.35;margin-bottom:18px}.study h1 span{color:var(--blue)}
-.study ol{list-style:decimal;padding-left:28px;margin:24px 0;font-size:20px}.study li{padding:4px 0}.study .main{width:100%;padding:14px}
+.study{background:#fff;border-radius:14px;padding:20px clamp(16px,4vw,36px) 28px;margin-top:14px}.study h1{font-size:clamp(23px,3.4vw,30px);line-height:1.35;margin-bottom:10px}.study .count{padding:4px 22px}.study h1 span{color:var(--blue)}
+.how{margin:10px 0;font-size:19px}.book{margin-bottom:24px;border-bottom:1px solid var(--line)}.book h3{font-size:21px;color:var(--green);padding:14px 0 4px}.book .who{padding:10px 0 0 46px}
+.copy{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:baseline;padding:7px 0}.copy span:first-child{text-align:right;color:var(--soft);font-weight:700}.copy [lang],.answer{font-family:Verdana,"Noto Sans",sans-serif;font-size:24px;line-height:1.5;word-break:normal}
+.study .main{width:100%;padding:14px}
 .sheet{background:#fff;border:2px solid var(--ink);padding-bottom:20px}.sheet h1{font-size:25px;line-height:1.35;padding:14px 20px}
 .sheet h3{font-size:21px;color:var(--green);padding:14px 20px 4px}.talk{border-top:1px solid var(--line)}.gap{margin-top:26px;border-top:2px solid var(--edge)}
 .who{display:block;color:var(--green);font-size:19px;padding:10px 20px 0 92px}
@@ -53,7 +55,11 @@ mark{background:#fff0b8;padding:2px 8px;border-radius:6px}.ver{margin-top:24px;c
 .ink.line{width:100%;max-width:930px;margin:0;border:2px solid #33465f;border-radius:4px}.ink.mark{width:78px;height:78px}
 .penonly .ink{touch-action:pan-y pinch-zoom}.ink.still{touch-action:auto;cursor:auto}.busy .ink{pointer-events:none;opacity:.6}
 .st-mark .no{background:#fffbe6}.st-mark .ink.line,.st-end .ink.line{border-color:var(--line)}
+.answer{font-size:21px;line-height:1.4;color:var(--blue)}
+/* 채점할 때는 쓴 글 옆에 지문을 문장끼리 줄을 맞춰 놓는다. 좁은 화면에서는 아래에 놓는다. */
+.st-mark .q,.st-end .q,.heads{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 16px;align-items:center}.q .tell{grid-column:1/-1}
+.heads{padding:6px 16px 6px 80px;background:var(--page);border-top:1px solid var(--line)}
 .tell{font-weight:700;color:var(--red);padding-top:4px}.tell.good{color:var(--green)}
 #say{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;background:var(--ink);color:#fff;border-radius:12px;padding:12px 20px;visibility:hidden;z-index:9}#say.on{visibility:visible}
 dialog{border:0;border-radius:16px;padding:24px;width:min(460px,92vw);color:var(--ink)}dialog::backdrop{background:#1b2a41b3}dialog form{display:grid;gap:12px}dialog h2{font-size:21px}dialog input{min-height:50px;width:100%;border:2px solid var(--edge);border-radius:10px;padding:6px 14px;font-size:20px}
-@media(max-width:620px){.top{grid-template-columns:minmax(0,1fr) auto}.right{grid-column:1/-1;justify-content:space-between}.tools button{padding:6px 9px}.main{padding:10px 16px}.player button{padding:6px 8px}.player .play{min-width:84px}.keys{gap:4px}.set{flex-wrap:wrap;justify-content:center}.track{display:none}.row{grid-template-columns:56px minmax(0,1fr)}.ink.mark{width:54px;height:54px}.no i{font-size:44px}.who{padding-left:60px}.q{padding-right:8px}}
+@media(max-width:620px){.top{grid-template-columns:minmax(0,1fr) auto}.right{grid-column:1/-1;justify-content:space-between}.tools button{padding:6px 9px}.main{padding:10px 16px}.player button{padding:6px 8px}.player .play{min-width:84px}.keys{gap:4px}.set{flex-wrap:wrap;justify-content:center}.track{display:none}.row{grid-template-columns:56px minmax(0,1fr)}.ink.mark{width:54px;height:54px}.no i{font-size:44px}.who{padding-left:60px}.st-mark .q,.st-end .q{grid-template-columns:minmax(0,1fr)}.heads{display:none}.q{padding-right:8px}}

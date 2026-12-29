@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-1';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const VERSION = 'english-dictation-2';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
 const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
@@ -124,25 +124,30 @@ function record(sh) {
 }
 
 /* ---------- 쓰기와 시험 ---------- */
-const GUIDE = { test: '잘 듣고 오늘 쓴 문장을 처음부터 끝까지 모두 쓰세요. 대문자와 소문자도 구별해요. 다 쓰면 "시험 끝"을 눌러요.', mark: '책을 펴고 문장마다 번호 위에 O나 X를 그려요. 한 글자라도 다르면 X예요. 잘못 그렸으면 그 위에 다시 그리면 돼요.' };
+const GUIDE = { test: '잘 듣고 오늘 쓴 문장을 처음부터 끝까지 모두 쓰세요. 대문자와 소문자도 구별해요. 다 쓰면 "시험 끝"을 눌러요.', mark: '내가 쓴 글과 지문을 견주어 보고, 문장마다 번호 위에 O나 X를 그려요. 한 글자라도 다르면 X예요. 잘못 그렸으면 그 위에 다시 그리면 돼요.' };
 const BUTTON = { test: '시험 끝', mark: '채점 확인하기' };
 function paper() {
   const sh = sheet(), w = work(), st = w.st;
   return `<div class="paper st-${st}${view.busy ? ' busy' : ''}">
     <div class="bar"><div class="top"><b class="me">${esc(S.names[S.kid])}</b><button class="back" data-act="home">처음으로</button><div class="right">${st === 'test' ? Ink.bar() : ''}${BUTTON[st] ? `<button class="main" data-act="${st}" ${view.busy ? 'disabled' : ''}>${view.busy ? '확인하고 있어요…' : BUTTON[st]}</button>` : ''}</div></div>${Player.bar()}</div>
     ${view.error ? `<p class="msg" role="alert"><strong>${esc(view.error)}</strong></p>` : GUIDE[st] ? `<p class="msg">${GUIDE[st]} <b id="left"></b></p>` : st === 'end' ? result(sh, w) : ''}
-    ${st === 'study' ? study(sh) : `<div class="sheet"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${rows(sh, w)}</div>`}</div>`;
+    ${st === 'study' ? study(sh) : `<div class="sheet"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${st === 'test' ? '' : '<div class="heads"><b>내가 쓴 글</b><b>지문</b></div>'}${rows(sh, w)}</div>`}</div>`;
 }
-const study = (sh, n = times()) => `<section class="study"><h1>${nameOf(sh)}<br><span lang="en">${esc(sh.title)}</span></h1>${count(n)}
-  <ol><li>책을 펴고 위의 "듣기"를 눌러 들어요.</li><li>${n ? `연습장에 이 쪽 전체를 <b>${n}번</b> 써요.` : '오늘은 연습장에 쓰지 않아도 돼요.'}</li><li>${n ? '다 쓰면 책과 연습장을' : '준비가 되면 책을'} 덮고 시험을 봐요.</li></ol><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
+const study = (sh, n = times()) => `<section class="study"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${count(n)}
+  <p class="how">위의 "듣기"를 눌러 들어요. ${n ? `아래 글 전체를 보고 연습장에 <b>${n}번</b> 써요.` : '오늘은 연습장에 쓰지 않아도 돼요.'} 시험을 시작하면 글이 사라져요.</p>
+  <div class="book">${text(sh)}</div><button class="main" data-act="study">${n ? '다 썼어요, 시험 보기' : '시험 보기'}</button></section>`;
+// 책의 짜임(소제목, 말하는 사람)대로 문장을 늘어놓는다. line: 문장 하나를 그리는 함수
+const layout = (sh, line) => sh.rows.map(r => r.h ? `<h3 class="${r.gap ? 'gap' : ''}" lang="en">${esc(r.h)}</h3>` : `<div class="talk${r.gap ? ' gap' : ''}">${r.who ? `<b class="who" lang="en">${esc(r.who)}</b>` : ''}${r.s.map(line).join('')}</div>`).join('');
+// 연습장에 옮겨 쓸 책의 글. 번호는 시험 화면의 문장 번호와 같다.
+const text = (sh, n = 0) => layout(sh, s => `<p class="copy"><span>${++n}</span><span lang="en">${esc(s)}</span></p>`);
 function rows(sh, w) {
   let n = 0;
   const line = text => {
     const no = ++n, r = w.res[no], v = w.mark[no]?.v, end = w.st === 'end', big = end && (r.r === '?' || r.r !== v);   // 아이의 표시와 다르면 결과를 큰 글자로 바꾸어 보여 준다
-    const tell = !end ? '' : r.claim || r.r === '?' ? '<p class="tell">부모님이 확인할 거예요.</p>' : r.r === 'X' ? `<p class="tell">${v === 'X' ? '' : '다시 보세요. '}책과 한 글자씩 견주어 봐요.${w.ink[no]?.s.length ? ` <button class="link" data-claim="${no}">다시 봐도 맞아요</button>` : ''}</p>` : v === 'X' ? '<p class="tell good">맞았어요!</p>' : '';
-    return `<div class="row${end && r.r === 'X' ? ' bad' : ''}" id="q${no}"><div class="no"><span>${no}</span>${w.st === 'test' ? '' : big ? `<i class="${r.r === 'O' ? 'o' : 'x'}">${r.r}</i>` : Ink.html('m' + no, 'mark', `${no}번 채점 칸${v ? ', ' + v : ''}`, w.st !== 'mark')}</div><div class="q">${Ink.html(String(no), kindOf(text), `${no}번 문장 쓰는 칸`, w.st !== 'test')}${tell}</div></div>`;
+    const tell = !end ? '' : r.claim || r.r === '?' ? '<p class="tell">부모님이 확인할 거예요.</p>' : r.r === 'X' ? `<p class="tell">${v === 'X' ? '' : '다시 보세요. '}지문과 한 글자씩 견주어 봐요.${w.ink[no]?.s.length ? ` <button class="link" data-claim="${no}">다시 봐도 맞아요</button>` : ''}</p>` : v === 'X' ? '<p class="tell good">맞았어요!</p>' : '';
+    return `<div class="row${end && r.r === 'X' ? ' bad' : ''}" id="q${no}"><div class="no"><span>${no}</span>${w.st === 'test' ? '' : big ? `<i class="${r.r === 'O' ? 'o' : 'x'}">${r.r}</i>` : Ink.html('m' + no, 'mark', `${no}번 채점 칸${v ? ', ' + v : ''}`, w.st !== 'mark')}</div><div class="q">${Ink.html(String(no), kindOf(text), `${no}번 문장 쓰는 칸`, w.st !== 'test')}${w.st === 'test' ? '' : `<p class="answer" lang="en">${esc(text)}</p>`}${tell}</div></div>`;
   };
-  return sh.rows.map(r => r.h ? `<h3 class="${r.gap ? 'gap' : ''}" lang="en">${esc(r.h)}</h3>` : `<div class="talk${r.gap ? ' gap' : ''}">${r.who ? `<b class="who" lang="en">${esc(r.who)}</b>` : ''}${r.s.map(line).join('')}</div>`).join('');
+  return layout(sh, line);
 }
 function result(sh, w) {
   const all = lines(sh).length, ok = Object.values(w.res).filter(r => r.r === 'O').length, step = stepOf(w), latest = done().pop().w === w,
@@ -169,14 +174,14 @@ function ask(html, yes = '확인', no = '취소', more = '') {
 }
 async function startTest() {
   const n = times();
-  if ((await ask(`<h2>${n ? `연습장에 ${n}번 다 썼나요?` : '시험을 시작할까요?'}</h2><p>책과 연습장을 덮고 시험을 시작해요.</p>`, '시험 시작', '아직이에요')).how !== 'ok') return;
+  if ((await ask(`<h2>${n ? `연습장에 ${n}번 다 썼나요?` : '시험을 시작할까요?'}</h2><p>${n ? '연습장을 덮고 시작해요. ' : ''}시험을 시작하면 글이 사라지고, 끝날 때까지 다시 볼 수 없어요.</p>`, '시험 시작', '아직이에요')).how !== 'ok') return;
   work().st = 'test'; Player.stop(); Player.el.currentTime = 0; await saveWork(); render(); scrollTo(0, 0);
 }
 async function endTest() {
   Ink.finish();
   const w = work(), all = lines(sheet()).map((_, i) => i + 1), empty = all.filter(n => !w.ink[n]?.s.length);
   if (empty.length === all.length) return say('먼저 문장을 써 주세요.');
-  if ((await ask(`<h2>시험을 끝낼까요?</h2>${empty.length ? `<p>아직 쓰지 않은 문장: <b>${empty.join(', ')}번</b>. 쓰지 않은 문장은 틀린 것이 돼요.</p>` : ''}<p>끝내면 고칠 수 없어요. 책은 끝낸 다음에 펴세요.</p>`, '시험 끝', '더 쓰기')).how !== 'ok') return;
+  if ((await ask(`<h2>시험을 끝낼까요?</h2>${empty.length ? `<p>아직 쓰지 않은 문장: <b>${empty.join(', ')}번</b>. 쓰지 않은 문장은 틀린 것이 돼요.</p>` : ''}<p>끝내면 지문이 나오고, 쓴 것은 고칠 수 없어요.</p>`, '시험 끝', '더 쓰기')).how !== 'ok') return;
   for (const n of empty) w.mark[n] = { s: [[28, 28, 92, 92], [92, 28, 28, 92]], v: 'X' };
   w.st = 'mark'; Player.stop(); Ink.forget(); await saveWork(); render(); scrollTo(0, 0);
 }
