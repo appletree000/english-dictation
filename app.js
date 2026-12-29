@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-4';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const VERSION = 'english-dictation-5';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
 const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
@@ -131,7 +131,7 @@ const BUTTON = { test: '시험 끝', mark: '채점 확인하기' };
 function paper() {
   const sh = sheet(), w = work(), st = w.st;
   return `<div class="paper st-${st}${view.busy ? ' busy' : ''}">
-    <div class="bar"><div class="top"><b class="me">${esc(S.names[S.kid])}</b><button class="back" data-act="home">처음으로</button><div class="right">${st === 'test' ? Ink.bar() : st === 'study' && sh.pic ? Marker.bar() : ''}${BUTTON[st] ? `<button class="main" data-act="${st}" ${view.busy ? 'disabled' : ''}>${view.busy ? '확인하고 있어요…' : BUTTON[st]}</button>` : ''}</div></div>${Player.bar()}</div>
+    <div class="bar"><div class="top"><b class="me">${esc(S.names[S.kid])}</b><button class="back" data-act="home">처음으로</button><div class="right"><div class="dock">${st === 'test' ? Ink.bar() : st === 'study' && sh.pic ? Marker.bar() : ''}</div>${BUTTON[st] ? `<button class="main" data-act="${st}" ${view.busy ? 'disabled' : ''}>${view.busy ? '확인하고 있어요…' : BUTTON[st]}</button>` : ''}</div></div>${Player.bar()}</div>
     ${view.error ? `<p class="msg" role="alert"><strong>${esc(view.error)}</strong></p>` : GUIDE[st] ? `<p class="msg">${GUIDE[st]} <b id="left"></b></p>` : st === 'end' ? result(sh, w) : ''}
     ${st === 'study' ? study(sh) : `<div class="sheet"><h1>${nameOf(sh)} <span lang="en">${esc(sh.title)}</span></h1>${st === 'test' ? '' : '<div class="heads"><b>내가 쓴 글</b><b>지문</b></div>'}${rows(sh, w)}</div>`}</div>`;
 }
@@ -172,8 +172,22 @@ function render() {
   const at = scrollY, on = view.page === 'paper' ? sheet() : null;
   Player.load(on?.src || '', on ? nameOf(on) : '');
   $('#app').innerHTML = on ? paper() : home();
-  Ink.mount(); Player.show(); if (on) { progress(); Marker.show(); showPic(); } scrollTo(0, at);
+  Ink.mount(); Player.show(); if (on) { progress(); Marker.show(); showPic(); } scrollTo(0, at); follow();
 }
+// 화면을 키우면 위쪽 줄이 보이는 곳 밖으로 밀려난다. 그때는 쓰기 도구가 보이는 화면의 오른쪽 위로 따라온다.
+function follow() {
+  const el = $('.tools'), dock = $('.dock'), v = window.visualViewport; if (!el || !v) return;
+  const float = el.classList.contains('float'), r = (float ? dock : el).getBoundingClientRect(), x = v.offsetLeft, y = v.offsetTop, k = 1 / v.scale;
+  const seen = r.left >= x - 1 && r.right <= x + v.width + 1 && r.top >= y - 1 && r.bottom <= y + v.height + 1;
+  if (!seen && !float) dock.style.cssText = `width:${r.width}px;height:${r.height}px`;   // 떠 있는 동안 원래 자리를 비워 둔다
+  if (seen) dock.style.cssText = '';
+  el.classList.toggle('float', !seen);
+  el.style.cssText = seen ? '' : `left:${x + v.width - (el.offsetWidth + 8) * k}px;top:${y + 8 * k}px;transform:scale(${k})`;
+}
+let frame = 0;
+const later = () => { frame ||= requestAnimationFrame(() => { frame = 0; follow(); }); };
+addEventListener('scroll', later, { passive: true }); addEventListener('resize', later);
+for (const kind of ['scroll', 'resize']) window.visualViewport?.addEventListener(kind, later);
 
 /* ---------- 진행 ---------- */
 function ask(html, yes = '확인', no = '취소', more = '') {
