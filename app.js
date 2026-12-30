@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-5';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const VERSION = 'english-dictation-6';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
 const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
@@ -70,7 +70,8 @@ const failed = e => { console.error('save', e); say('저장하지 못했어요. 
 const saveWork = (id = wid()) => Store.set('work/' + id, works[id]).catch(failed);
 const setOf = () => { const { sheets, ...rest } = S; return rest; };
 const saveSet = () => Store.set('set', setOf()).catch(failed);
-const saveSheets = () => Store.set('sheets', Object.fromEntries(Object.entries(S.sheets).filter(([id]) => !bundled.has(+id)))).catch(failed);
+// 문제지를 저장한다. 저장하지 못하면 화면의 문제지도 바꾸지 않는다.
+const keepSheets = async list => { try { await Store.set('sheets', Object.fromEntries(Object.entries({ ...S.sheets, ...Object.fromEntries(list.map(sh => [sh.id, sh])) }).filter(([id]) => !bundled.has(+id) || list.some(sh => String(sh.id) === id)))); } catch (e) { throw Sync.wrong('save', { cause: e }); } };
 const loadWorks = () => Promise.all(S.names.flatMap((_, kid) => sheets().map(async sh => { const id = wid(sh.id, kid); works[id] ||= { ...newWork(), ...await Store.get('work/' + id) }; })));
 function say(text) { const el = $('#say'); el.textContent = text; el.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => el.classList.remove('on'), 4000); }
 Grader.onCost(usd => { const u = S.use[today().slice(0, 7)] ||= { usd: 0, n: 0 }; u.usd += usd; u.n++; saveSet(); });
@@ -92,7 +93,7 @@ function home() {
       : `<h2>오늘 할 것을 다 했어요!</h2><p class="why">${why}</p><p>다음은 <b>${nameOf(now)} <span lang="en">${esc(now.title)}</span></b>이고, 연습장에 ${often(times())} 내일 열려요.</p>`}</section>`
       : sheets().length ? '<p class="end">넣어 둔 것을 모두 끝냈어요!</p>' : '<p>부모님 메뉴에서 문제지 파일을 넣어 주세요.</p>'}
     ${past.length ? `<details class="rest"><summary>끝낸 것 다시 보기</summary>${[...past].reverse().map(({ sh, w }) => `<div class="line"><button class="sub" data-open="${sh.id}">${nameOf(sh)}</button><span lang="en">${esc(sh.title)}</span><span>${dayName(w.graded)}</span></div>`).join('')}</details>` : ''}
-    <details class="parent" ${view.parent ? 'open' : ''}><summary>부모님 메뉴</summary>${view.parent ? parent() : ''}</details></div>`;
+    ${Sync.line()}<details class="parent" ${view.parent ? 'open' : ''}><summary>부모님 메뉴</summary>${view.parent ? parent() : ''}</details></div>`;
 }
 
 const options = on => sheets().map(sh => `<option value="${sh.id}" ${sh === on ? 'selected' : ''}>${nameOf(sh)} ${esc(sh.title)}</option>`).join('');
@@ -109,6 +110,7 @@ function parent() {
     <h2>기록 백업</h2><p>${S.backup ? `마지막 백업: ${dayName(S.backup)}.` : '아직 백업한 적이 없습니다.'} 글씨와 채점 기록만 담기고 API 키와 비밀번호, 문제지는 담기지 않습니다.</p>
     <div class="line"><button class="sub" data-act="backup">백업 파일 저장</button><button class="sub" data-act="restore">백업에서 되살리기</button></div>
     <h2>문제지</h2><p>${list.length ? `${list.length}쪽이 들어 있습니다.` : '받은 문제지 파일을 넣어 주세요.'} 새 파일을 넣어도 기록은 그대로입니다.</p><button class="sub" data-act="pick">문제지 파일 넣기</button>
+    ${Sync.menu()}
     ${S.key ? key : ''}
     <h2>비밀번호</h2><button class="sub" data-act="pin">비밀번호 바꾸기</button>
     <p class="ver">앱 버전 ${VERSION.split('-').pop()}</p>`;
@@ -318,17 +320,21 @@ $('#restore').addEventListener('change', async e => { const f = e.target.files[0
 const validSheet = sh => sh?.kind === 'english-dictation-sheet' && Number.isInteger(sh.id) && typeof sh.title === 'string' && /^https:\/\//.test(sh.src) && Array.isArray(sh.rows) && sh.rows.every(r => typeof r.h === 'string' || Array.isArray(r.s) && r.s.length > 0 && r.s.every(t => typeof t === 'string' && t)) && lines(sh).length > 0
   && (sh.img === undefined || /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(sh.img) && Array.isArray(sh.pic) && sh.pic.length === 2 && sh.pic.every(n => Number.isInteger(n) && n > 0));
 function take(set) { for (const { img, ...sh } of set.sheets) S.sheets[sh.id] = sh; if (Array.isArray(set.names) && set.names.length) { S.names = set.names.map(String); S.kid = Math.min(S.kid, S.names.length - 1); S.plans = Array.isArray(set.plans) ? set.plans : []; } }
+async function putFile(f) {
+  const data = JSON.parse(await f.text());
+  if (data.kind !== 'english-dictation-set' || !Array.isArray(data.sheets) || !data.sheets.length || !data.sheets.every(validSheet)) throw new Error('kind');
+  const put = data.sheets.filter(sh => sh.img).map(sh => ['pic/' + sh.id, sh.img]);   // 그림을 모두 저장한 다음에 문제지를 바꾼다
+  if (put.length) try { await Store.swap([], put); } catch (e) { throw Sync.wrong('save', { cause: e }); }
+  await keepSheets(data.sheets.map(({ img, ...sh }) => sh));
+  take(data); data.sheets.forEach(sh => bundled.delete(sh.id));
+  await loadWorks(); await saveSet(); render();
+  navigator.storage?.persist?.().catch(() => {});
+  return data;
+}
 $('#file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  try {
-    const data = JSON.parse(await f.text());
-    if (data.kind !== 'english-dictation-set' || !Array.isArray(data.sheets) || !data.sheets.length || !data.sheets.every(validSheet)) throw new Error('kind');
-    const put = data.sheets.filter(sh => sh.img).map(sh => ['pic/' + sh.id, sh.img]); if (put.length) await Store.swap([], put);   // 그림을 모두 저장한 다음에 문제지를 바꾼다
-    take(data); data.sheets.forEach(sh => bundled.delete(sh.id));
-    await loadWorks(); await saveSheets(); await saveSet(); render(); say(`${data.sheets.length}쪽을 넣었습니다.`);
-    navigator.storage?.persist?.().catch(() => {});
-  } catch (err) { console.error(err); say(err?.message === 'kind' || err instanceof SyntaxError ? '영듣쓰 문제지 파일이 아닙니다.' : '문제지를 저장하지 못했습니다. 패드의 저장 공간을 확인해 주세요.'); }
-  e.target.value = '';
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const data = await putFile(f); say(`${data.sheets.length}쪽을 넣었습니다.`); }
+  catch (err) { if (err.code === 'save') failed(err); else { console.error(err); say('영듣쓰 문제지 파일이 아닙니다.'); } }
 });
 
 (async () => {
@@ -336,7 +342,9 @@ $('#file').addEventListener('change', async e => {
     Object.assign(S, await Store.get('set')); S.sheets = await Store.get('sheets') || {};
     if (window.DICTATION) { take(window.DICTATION); window.DICTATION.sheets.forEach(sh => { bundled.add(sh.id); if (sh.img) pics[sh.id] = sh.img; }); }
     Player.setup(S.sound, saveSet);
-    await loadWorks(); render();
+    await loadWorks();
+    if (!window.DICTATION) Sync.start({ name: 'english-dictation', files: ['영듣쓰_문제지.json'], calm: () => view.page === 'home' && !view.busy, say, put: putFile });
+    render();
     if (location.protocol !== 'file:' && isSecureContext) navigator.serviceWorker?.register('sw.js').catch(() => {});
   } catch (e) { console.error(e); $('#app').textContent = '저장된 기록을 열지 못했어요. 브라우저를 닫았다가 다시 열어 주세요.'; }
 })();
