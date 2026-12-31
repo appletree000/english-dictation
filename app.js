@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VERSION = 'english-dictation-6';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
-const TIMES = 5, LEAST = 0, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
+const VERSION = 'english-dictation-7';   // 앱을 새로 올릴 때 sw.js의 이름과 함께 올린다
+const TIMES = 5, LEAST = 0, MOST = 5, AGAIN = 5;   // 연습장에 쓰는 횟수의 기본값과 가장 적은 값, 가장 많은 값, 시험이 끝나고 틀린 문장을 쓰는 횟수
 const PER_LINE = 28;   // 한 줄에 쓰는 글자 수. 긴 문장은 줄을 늘린다
 const WON = 1500;   // 달러를 원으로 어림할 때 쓰는 값
 
@@ -54,10 +54,11 @@ const next = () => sheets().find(sh => sh.id >= startOf().id && work(sh.id).st !
 const done = () => sheets().map(sh => ({ sh, w: work(sh.id) })).filter(x => x.w.st === 'end').sort((a, b) => a.w.graded - b.w.graded);
 // 한 문장이라도 틀리면 +1, 모두 맞으면 -1. 읽지 못한 문장이 남아 있으면 부모님이 정할 때까지 그대로 둔다.
 const stepOf = w => { const all = Object.values(w.res).map(r => r.r); return all.includes('X') ? 1 : all.includes('?') ? 0 : -1; };
+const fit = n => Math.min(MOST, Math.max(LEAST, n));
 // 횟수는 저장하지 않고 기록에서 셈한다. 부모님이 결과를 바꾸면 횟수도 따라 바뀐다.
 function times(before = Infinity) {
   const base = S.base[S.kid] || { n: S.plans[S.kid]?.times ?? TIMES, at: 0 };
-  return done().filter(x => x.w.graded > base.at && x.w.graded < before).reduce((n, x) => Math.max(LEAST, n + stepOf(x.w)), base.n);
+  return done().filter(x => x.w.graded > base.at && x.w.graded < before).reduce((n, x) => fit(n + stepOf(x.w)), fit(base.n));
 }
 // 하루에 한 쪽. 앞의 것을 끝낸 다음 날이 되면 열린다.
 function openNow() {
@@ -104,7 +105,7 @@ function parent() {
   return `${S.key ? '' : key}
     ${openNow() || !next() ? '' : '<h2>다음 쪽</h2><p>오늘 할 것을 끝내서 다음 쪽은 내일 열립니다.</p><button class="sub" data-act="early">오늘 바로 열기</button>'}
     ${list.length ? `<h2>쪽별 기록${who}</h2><label class="line">쪽 <select id="look">${options(look)}</select></label>${record(look)}
-    <h2>연습장에 쓸 횟수${who}</h2><p>시험을 볼 때마다 저절로 바뀝니다. 틀린 문장이 있으면 1번 늘고, 모두 맞으면 1번 줄며, 가장 적은 횟수는 ${LEAST}번입니다.</p><form id="timesform" class="line"><input name="n" type="number" inputmode="numeric" min="${LEAST}" max="30" value="${times()}" aria-label="연습장에 쓸 횟수" required><button class="sub">저장</button></form>
+    <h2>연습장에 쓸 횟수${who}</h2><p>시험을 볼 때마다 저절로 바뀝니다. 틀린 문장이 있으면 1번 늘고, 모두 맞으면 1번 줄며, 가장 적은 횟수는 ${LEAST}번, 가장 많은 횟수는 ${MOST}번입니다.</p><form id="timesform" class="line"><input name="n" type="number" inputmode="numeric" min="${LEAST}" max="${MOST}" value="${times()}" aria-label="연습장에 쓸 횟수" required><button class="sub">저장</button></form>
     <h2>처음 할 쪽${who}</h2><form id="startform" class="line"><select name="start" aria-label="처음 할 쪽">${options(startOf())}</select><button class="sub">저장</button></form>` : ''}
     <h2>이번 달 채점 요금</h2><p><b>약 ${Math.round((u?.usd || 0) * WON).toLocaleString('ko-KR')}원, 채점 ${u?.n || 0}번</b></p><p>1달러를 ${WON.toLocaleString('ko-KR')}원으로 어림한 값입니다. 실제 청구 금액은 Claude Console에서 확인하세요.</p>
     <h2>기록 백업</h2><p>${S.backup ? `마지막 백업: ${dayName(S.backup)}.` : '아직 백업한 적이 없습니다.'} 글씨와 채점 기록만 담기고 API 키와 비밀번호, 문제지는 담기지 않습니다.</p>
@@ -122,7 +123,7 @@ function record(sh) {
       <div class="line"><span>아이 ${w.mark[n]?.v || '-'}, 결과 <b class="${r.r === 'O' ? 'o' : 'x'}">${r.r}</b></span>${r.claim ? '<mark>아이가 다시 봐도 맞다고 했어요</mark>' : ''}${['O', 'X'].filter(k => k !== r.r).map(k => `<button class="link" data-flip="${sh.id}|${n}|${k}">${k}로 바꾸기</button>`).join('')}</div>` : ''}</li>`; };
   const show = all.map(row).filter((_, i) => view.answers || end && (w.res[i + 1].r !== 'O' || slip(i + 1)));
   const ok = Object.values(w.res).filter(r => r.r === 'O').length, wait = Object.values(w.res).filter(r => r.r === '?').length, at = end ? times(w.graded) : 0;
-  return `<p>${end ? `<b>${ok} / ${all.length}</b> 문장 맞음 (${dayName(w.graded)}). 연습장 ${w.times}번 → 다음번 ${Math.max(LEAST, at + stepOf(w))}번. ${wait ? `<b>확인이 필요한 문장 ${wait}개.</b> ` : ''}${bad.length ? `아이의 채점과 다른 번호: ${bad.join(', ')}번.` : ''}` : { study: '아직 시험을 보지 않았습니다.', test: '시험 보는 중입니다.', mark: '아이가 스스로 채점하는 중입니다.' }[w.st]}</p>
+  return `<p>${end ? `<b>${ok} / ${all.length}</b> 문장 맞음 (${dayName(w.graded)}). 연습장 ${fit(w.times)}번 → 다음번 ${fit(at + stepOf(w))}번. ${wait ? `<b>확인이 필요한 문장 ${wait}개.</b> ` : ''}${bad.length ? `아이의 채점과 다른 번호: ${bad.join(', ')}번.` : ''}` : { study: '아직 시험을 보지 않았습니다.', test: '시험 보는 중입니다.', mark: '아이가 스스로 채점하는 중입니다.' }[w.st]}</p>
     <div class="line"><button class="sub" data-act="answers">${view.answers ? '틀린 것만 보기' : '모든 문장 보기'}</button>${begun(w) ? `<button class="link" data-wipe="${sh.id}">이 쪽 기록 지우고 다시 하기</button>` : ''}</div>
     <ol class="rec">${show.join('')}</ol>`;
 }
@@ -306,7 +307,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('submit', async e => {
   const f = e.target;
   if (f.id === 'startform') { e.preventDefault(); S.start[S.kid] = +f.elements.start.value; await saveSet(); render(); return say('저장했습니다.'); }
-  if (f.id === 'timesform') { e.preventDefault(); S.base[S.kid] = { n: Math.max(LEAST, Math.round(+f.elements.n.value)), at: Date.now() }; await saveSet(); render(); return say('저장했습니다.'); }
+  if (f.id === 'timesform') { e.preventDefault(); S.base[S.kid] = { n: fit(Math.round(+f.elements.n.value)), at: Date.now() }; await saveSet(); render(); return say('저장했습니다.'); }
   if (f.id !== 'keyform') return;
   e.preventDefault();
   const key = $('#key').value.trim(), msg = $('#keymsg');
